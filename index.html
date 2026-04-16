@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>inventory</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Inventory</h1>
+        
+        <div class="section">
+            <div class="section-title">Current Stock</div>
+            
+            <div class="med-row">
+                <div class="med-info">
+                    <div class="med-name">Zolodin</div>
+                    <div class="med-schedule">1 / day</div>
+                </div>
+                <div class="stock-controls">
+                    <button class="btn" onclick="adjustStock('zolodin', -1)">−</button>
+                    <div class="stock-display" id="zolodin-stock">0</div>
+                    <button class="btn" onclick="adjustStock('zolodin', 1)">+</button>
+                </div>
+            </div>
+
+            <div class="med-row">
+                <div class="med-info">
+                    <div class="med-name">Rhea</div>
+                    <div class="med-schedule">2 / day</div>
+                </div>
+                <div class="stock-controls">
+                    <button class="btn" onclick="adjustStock('rhea', -1)">−</button>
+                    <div class="stock-display" id="rhea-stock">0</div>
+                    <button class="btn" onclick="adjustStock('rhea', 1)">+</button>
+                </div>
+            </div>
+
+            <div class="med-row">
+                <div class="med-info">
+                    <div class="med-name">Imuran</div>
+                    <div class="med-schedule">2 / day</div>
+                </div>
+                <div class="stock-controls">
+                    <button class="btn" onclick="adjustStock('imuran', -1)">−</button>
+                    <div class="stock-display" id="imuran-stock">0</div>
+                    <button class="btn" onclick="adjustStock('imuran', 1)">+</button>
+                </div>
+            </div>
+
+            <div class="med-row">
+                <div class="med-info">
+                    <div class="med-name">Pterin</div>
+                    <div class="med-schedule">3 / saturday</div>
+                </div>
+                <div class="stock-controls">
+                    <button class="btn" onclick="adjustStock('pterin', -1)">−</button>
+                    <div class="stock-display" id="pterin-stock">0</div>
+                    <button class="btn" onclick="adjustStock('pterin', 1)">+</button>
+                </div>
+            </div>
+
+            <div class="med-row">
+                <div class="med-info">
+                    <div class="med-name">Folic Acid</div>
+                    <div class="med-schedule">1 / sunday</div>
+                </div>
+                <div class="stock-controls">
+                    <button class="btn" onclick="adjustStock('folicAcid', -1)">−</button>
+                    <div class="stock-display" id="folicAcid-stock">0</div>
+                    <button class="btn" onclick="adjustStock('folicAcid', 1)">+</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="calculate-section">
+            <div class="section-title">Calculate Order</div>
+            <div class="date-row">
+                <div class="date-field">
+                    <div class="date-label">Start Date</div>
+                    <input type="date" class="date-input" id="startDate">
+                </div>
+                <div class="date-field">
+                    <div class="date-label">Target Date</div>
+                    <input type="date" class="date-input" id="targetDate">
+                </div>
+            </div>
+            <button class="calc-btn" onclick="calculateOrder()">Generate Order List</button>
+            
+            <div id="orderList"></div>
+            <button class="copy-btn" id="copyBtn" onclick="copyOrder()" style="display: none;">Copy</button>
+        </div>
+
+        <div class="last-updated" id="lastUpdated"></div>
+        <button class="reset-btn" onclick="resetAll()">Reset All Data</button>
+    </div>
+
+    <script>
+        const MEDS = {
+            zolodin: { name: 'Zolodin', daily: 1, weekly: null },
+            rhea: { name: 'Rhea', daily: 2, weekly: null },
+            imuran: { name: 'Imuran', daily: 2, weekly: null },
+            pterin: { name: 'Pterin', daily: null, weekly: { day: 6, count: 3 } }, // Saturday
+            folicAcid: { name: 'Folic Acid', daily: null, weekly: { day: 0, count: 1 } } // Sunday
+        };
+
+        function initStorage() {
+            const stored = localStorage.getItem('medInventory');
+            if (!stored) {
+                const initial = {
+                    stock: {
+                        zolodin: 0,
+                        rhea: 0,
+                        imuran: 0,
+                        pterin: 0,
+                        folicAcid: 0
+                    },
+                    lastUpdated: new Date().toISOString()
+                };
+                localStorage.setItem('medInventory', JSON.stringify(initial));
+                return initial;
+            }
+            return JSON.parse(stored);
+        }
+
+        function saveStock(stock) {
+            const data = {
+                stock: stock,
+                lastUpdated: new Date().toISOString()
+            };
+            localStorage.setItem('medInventory', JSON.stringify(data));
+            updateLastUpdatedDisplay();
+        }
+
+        function autoDeduct() {
+            const data = initStorage();
+            const lastUpdated = new Date(data.lastUpdated);
+            const now = new Date();
+            
+            // Calculate days passed
+            const daysPassed = Math.floor((now - lastUpdated) / (1000 * 60 * 60 * 24));
+            
+            if (daysPassed > 0) {
+                // Deduct daily meds
+                for (let med in MEDS) {
+                    if (MEDS[med].daily !== null) {
+                        data.stock[med] = Math.max(0, data.stock[med] - (MEDS[med].daily * daysPassed));
+                    }
+                }
+
+                // Deduct weekly meds
+                let checkDate = new Date(lastUpdated);
+                checkDate.setDate(checkDate.getDate() + 1); // Start from next day
+                
+                while (checkDate <= now) {
+                    const dayOfWeek = checkDate.getDay();
+                    
+                    for (let med in MEDS) {
+                        if (MEDS[med].weekly !== null && MEDS[med].weekly.day === dayOfWeek) {
+                            data.stock[med] = Math.max(0, data.stock[med] - MEDS[med].weekly.count);
+                        }
+                    }
+                    
+                    checkDate.setDate(checkDate.getDate() + 1);
+                }
+
+                saveStock(data.stock);
+            }
+            
+            return data.stock;
+        }
+
+        function updateDisplay() {
+            const stock = autoDeduct();
+            for (let med in stock) {
+                document.getElementById(`${med}-stock`).textContent = stock[med];
+            }
+        }
+
+        function adjustStock(med, delta) {
+            const data = initStorage();
+            data.stock[med] = Math.max(0, data.stock[med] + delta);
+            saveStock(data.stock);
+            updateDisplay();
+        }
+
+        function updateLastUpdatedDisplay() {
+            const data = initStorage();
+            const date = new Date(data.lastUpdated);
+            const formatted = date.toLocaleDateString('en-US', { 
+                month: 'short', 
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            document.getElementById('lastUpdated').textContent = `last updated: ${formatted}`;
+        }
+
+        function calculateOrder() {
+            const startDateInput = document.getElementById('startDate').value;
+            const targetDateInput = document.getElementById('targetDate').value;
+            
+            if (!startDateInput || !targetDateInput) {
+                alert('Select both start and target dates');
+                return;
+            }
+
+            const startDate = new Date(startDateInput);
+            startDate.setHours(0, 0, 0, 0);
+            const targetDate = new Date(targetDateInput);
+            targetDate.setHours(0, 0, 0, 0);
+
+            if (targetDate <= startDate) {
+                alert('Target date must be after start date');
+                return;
+            }
+
+            const diffDays = Math.ceil((targetDate - startDate) / (1000 * 60 * 60 * 24));
+
+            // Count specific weekdays
+            function countWeekdays(dayOfWeek) {
+                let count = 0;
+                let currentDate = new Date(startDate);
+                
+                while (currentDate < targetDate) {
+                    if (currentDate.getDay() === dayOfWeek) {
+                        count++;
+                    }
+                    currentDate.setDate(currentDate.getDate() + 1);
+                }
+                return count;
+            }
+
+            const saturdays = countWeekdays(6);
+            const sundays = countWeekdays(0);
+
+            const currentStock = autoDeduct();
+
+            const needed = {
+                zolodin: Math.max(0, (diffDays * 1) - currentStock.zolodin),
+                rhea: Math.max(0, (diffDays * 2) - currentStock.rhea),
+                imuran: Math.max(0, (diffDays * 2) - currentStock.imuran),
+                pterin: Math.max(0, (saturdays * 3) - currentStock.pterin),
+                folicAcid: Math.max(0, (sundays * 1) - currentStock.folicAcid)
+            };
+
+            let output = '';
+            if (needed.zolodin > 0) output += `Zolodin: ${needed.zolodin} pcs\n`;
+            if (needed.rhea > 0) output += `Rhea: ${needed.rhea} pcs\n`;
+            if (needed.imuran > 0) output += `Imuran: ${needed.imuran} pcs\n`;
+            if (needed.pterin > 0) output += `Pterin: ${needed.pterin} pcs\n`;
+            if (needed.folicAcid > 0) output += `Folic Acid: ${needed.folicAcid} pcs\n`;
+
+            if (output === '') {
+                output = 'sufficient stock';
+            }
+
+            document.getElementById('orderList').textContent = output.trim();
+            document.getElementById('orderList').classList.add('show');
+            document.getElementById('copyBtn').style.display = 'block';
+        }
+
+        function copyOrder() {
+            const text = document.getElementById('orderList').textContent;
+            navigator.clipboard.writeText(text).then(() => {
+                const btn = document.getElementById('copyBtn');
+                btn.textContent = 'Copied';
+                btn.classList.add('copied');
+                setTimeout(() => {
+                    btn.textContent = 'Copy';
+                    btn.classList.remove('copied');
+                }, 2000);
+            });
+        }
+
+        function resetAll() {
+            if (confirm('Reset all stock data?')) {
+                localStorage.removeItem('medInventory');
+                initStorage();
+                updateDisplay();
+            }
+        }
+
+        // Initialize on load
+        window.addEventListener('load', () => {
+            updateDisplay();
+            updateLastUpdatedDisplay();
+            
+            // Set default dates
+            const today = new Date();
+            const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+            document.getElementById('startDate').value = today.toISOString().split('T')[0];
+            document.getElementById('targetDate').value = nextMonth.toISOString().split('T')[0];
+        });
+    </script>
+</body>
+</html>
