@@ -27,7 +27,7 @@
 
             <div class="med-row">
                 <div class="med-info">
-                    <div class="med-name">Rhea</div>
+                    <div class="med-name">Rhea - Colchicine</div>
                     <div class="med-schedule">2 / day</div>
                 </div>
                 <div class="stock-controls">
@@ -52,7 +52,7 @@
             <div class="med-row">
                 <div class="med-info">
                     <div class="med-name">Pterin</div>
-                    <div class="med-schedule">3 / saturday</div>
+                    <div class="med-schedule">5 / week</div>
                 </div>
                 <div class="stock-controls">
                     <button class="btn" onclick="adjustStock('pterin', -1)">−</button>
@@ -99,9 +99,9 @@
     <script>
         const MEDS = {
             zolodin: { name: 'Zolodin', daily: 1, weekly: null },
-            rhea: { name: 'Rhea', daily: 2, weekly: null },
+            rhea: { name: 'Rhea - Colchicine', daily: 2, weekly: null },
             imuran: { name: 'Imuran', daily: 2, weekly: null },
-            pterin: { name: 'Pterin', daily: null, weekly: { day: 6, count: 3 } }, // Saturday
+            pterin: { name: 'Pterin', daily: null, weekly: { day: 6, count: 5 } }, // Saturday
             folicAcid: { name: 'Folic Acid', daily: null, weekly: { day: 0, count: 1 } } // Sunday
         };
 
@@ -241,13 +241,13 @@
                 zolodin: Math.max(0, (diffDays * 1) - currentStock.zolodin),
                 rhea: Math.max(0, (diffDays * 2) - currentStock.rhea),
                 imuran: Math.max(0, (diffDays * 2) - currentStock.imuran),
-                pterin: Math.max(0, (saturdays * 3) - currentStock.pterin),
+                pterin: Math.max(0, (saturdays * 5) - currentStock.pterin),
                 folicAcid: Math.max(0, (sundays * 1) - currentStock.folicAcid)
             };
 
             let output = '';
             if (needed.zolodin > 0) output += `Zolodin: ${needed.zolodin} pcs\n`;
-            if (needed.rhea > 0) output += `Rhea: ${needed.rhea} pcs\n`;
+            if (needed.rhea > 0) output += `Rhea - Colchicine: ${needed.rhea} pcs\n`;
             if (needed.imuran > 0) output += `Imuran: ${needed.imuran} pcs\n`;
             if (needed.pterin > 0) output += `Pterin: ${needed.pterin} pcs\n`;
             if (needed.folicAcid > 0) output += `Folic Acid: ${needed.folicAcid} pcs\n`;
@@ -263,15 +263,21 @@
 
         function copyOrder() {
             const text = document.getElementById('orderList').textContent;
-            navigator.clipboard.writeText(text).then(() => {
-                const btn = document.getElementById('copyBtn');
-                btn.textContent = 'Copied';
-                btn.classList.add('copied');
-                setTimeout(() => {
-                    btn.textContent = 'Copy';
-                    btn.classList.remove('copied');
-                }, 2000);
-            });
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            const btn = document.getElementById('copyBtn');
+            btn.textContent = 'Copied';
+            btn.classList.add('copied');
+            setTimeout(() => {
+                btn.textContent = 'Copy';
+                btn.classList.remove('copied');
+            }, 2000);
         }
 
         function resetAll() {
