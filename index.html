@@ -64,7 +64,7 @@
             <div class="med-row">
                 <div class="med-info">
                     <div class="med-name">Folic Acid</div>
-                    <div class="med-schedule">1 / sunday</div>
+                    <div class="med-schedule">2 / week</div>
                 </div>
                 <div class="stock-controls">
                     <button class="btn" onclick="adjustStock('folicAcid', -1)">−</button>
@@ -102,7 +102,7 @@
             rhea: { name: 'Rhea - Colchicine', daily: 2, weekly: null },
             imuran: { name: 'Imuran', daily: 2, weekly: null },
             pterin: { name: 'Pterin', daily: null, weekly: { day: 6, count: 5 } }, // Saturday
-            folicAcid: { name: 'Folic Acid', daily: null, weekly: { day: 0, count: 1 } } // Sunday
+            folicAcid: { name: 'Folic Acid', daily: null, weekly: { day: 0, count: 2 } } // Sunday
         };
 
         function initStorage() {
@@ -242,7 +242,7 @@
                 rhea: Math.max(0, (diffDays * 2) - currentStock.rhea),
                 imuran: Math.max(0, (diffDays * 2) - currentStock.imuran),
                 pterin: Math.max(0, (saturdays * 5) - currentStock.pterin),
-                folicAcid: Math.max(0, (sundays * 1) - currentStock.folicAcid)
+                folicAcid: Math.max(0, (sundays * 2) - currentStock.folicAcid)
             };
 
             let output = '';
