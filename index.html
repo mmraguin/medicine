@@ -2,14 +2,31 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>inventory</title>
+
+    <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
+    <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
+
+    <meta name="theme-color" content="#0a0a0a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Meds">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div class="container">
         <h1>Inventory</h1>
-        
+
+        <div class="tabs">
+            <button class="tab" data-tab="order" onclick="showTab('order')">Order</button>
+            <button class="tab" data-tab="split" onclick="showTab('split')">Split</button>
+        </div>
+
+        <div class="tab-panel" id="tab-order">
         <div class="section">
             <div class="section-title">Current Stock</div>
             
@@ -104,6 +121,31 @@
                 Copy
             </button>
         </div>
+        </div>
+
+        <div class="tab-panel" id="tab-split">
+        <div class="calculate-section">
+            <div class="section-title">Split Delivery · Day / Night Box</div>
+
+            <div id="splitInputs"></div>
+
+            <button class="calc-btn" onclick="splitDelivery()">
+                Split Into Boxes
+            </button>
+
+            <div id="splitList"></div>
+
+            <button
+                class="copy-btn"
+                id="addDeliveryBtn"
+                onclick="addDeliveryToStock()"
+                style="display: none;"
+            >
+                Add Delivery To Stock
+            </button>
+        </div>
+        </div>
+
 
         <div class="last-updated" id="lastUpdated"></div>
 
@@ -113,43 +155,394 @@
     </div>
 
     <script>
+        // split = pills per dose in the day box / night box.
+        // day + night must equal the daily (or weekly) count.
         const MEDS = {
             zolodin: {
                 name: 'Zolodin',
+                generic: 'sertraline',
                 daily: 1.5,
-                weekly: null
+                weekly: null,
+                split: { day: 0, night: 1.5 }
             },
 
             rhea: {
                 name: 'Rhea - Colchicine',
+                generic: 'colchicine',
                 daily: 2,
-                weekly: null
+                weekly: null,
+                split: { day: 1, night: 1 }
             },
 
             imuran: {
                 name: 'Imuran',
+                generic: 'azathioprine',
                 daily: 2,
-                weekly: null
+                weekly: null,
+                split: { day: 1, night: 1 }
             },
 
             pterin: {
                 name: 'Pterin',
+                generic: 'methotrexate',
                 daily: null,
                 weekly: {
                     day: 6,
                     count: 5
-                }
+                },
+                split: { day: 3, night: 2 }
             },
 
             folicAcid: {
                 name: 'Folic Acid',
+                generic: 'folic acid',
                 daily: null,
                 weekly: {
                     day: 0,
                     count: 2
-                }
+                },
+                split: { day: 2, night: 0 }
             }
         };
+
+        const WEEKDAYS = [
+            'Sun', 'Mon', 'Tue', 'Wed',
+            'Thu', 'Fri', 'Sat'
+        ];
+
+        function splitMismatches() {
+            const bad = [];
+
+            for (let med in MEDS) {
+                const m = MEDS[med];
+                const total = m.daily !== null
+                    ? m.daily
+                    : m.weekly.count;
+
+                if (m.split.day + m.split.night !== total) {
+                    bad.push(
+                        `${m.name}: day ${m.split.day} + night ${m.split.night} ≠ ${total}`
+                    );
+                }
+            }
+
+            return bad;
+        }
+
+        function splitLabel(m) {
+            const when = m.weekly
+                ? ` (${WEEKDAYS[m.weekly.day]})`
+                : '';
+
+            return `day ${m.split.day} · night ${m.split.night}${when}`;
+        }
+
+        // Split a pill count by the med's day/night ratio.
+        // Odd counts: the extra pill goes to the day box.
+        function splitCount(m, qty) {
+            const total = m.split.day + m.split.night;
+            const day = Math.round(qty * m.split.day / total);
+
+            return { day: day, night: qty - day };
+        }
+
+        // Tabs: 'order' shows stock + order; 'split' shows the box splitter.
+        function showTab(name) {
+            document.getElementById('tab-order').hidden = name !== 'order';
+            document.getElementById('tab-split').hidden = name !== 'split';
+
+            document.querySelectorAll('.tab').forEach(t => {
+                t.classList.toggle('active', t.dataset.tab === name);
+            });
+
+            try {
+                localStorage.setItem('medTab', name);
+            } catch (e) {}
+        }
+
+        function qtyField(id, label, disabled) {
+            return `
+                <div class="qty-field">
+                    <div class="date-label">${label}</div>
+                    <input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        inputmode="decimal"
+                        placeholder="${disabled ? '—' : ''}"
+                        class="date-input qty-input"
+                        id="${id}"
+                        ${disabled ? 'disabled' : ''}
+                    >
+                </div>`;
+        }
+
+        function renderSplitInputs() {
+            let html =
+                `<div class="split-hint">Box counts are optional. Fill them in if your boxes are uneven and the delivery will even them out.</div>`;
+
+            for (let med in MEDS) {
+                const m = MEDS[med];
+
+                html += `
+                    <div class="split-row">
+                        <div class="med-info">
+                            <div class="med-name">${m.name}</div>
+                            <div class="med-schedule">${m.generic} · ${splitLabel(m)}</div>
+                        </div>
+                        <div class="qty-grid">
+                            ${qtyField(`${med}-dayNow`, 'Day box now', m.split.day === 0)}
+                            ${qtyField(`${med}-nightNow`, 'Night box now', m.split.night === 0)}
+                            ${qtyField(`${med}-delivery`, 'Arrived', false)}
+                        </div>
+                    </div>`;
+            }
+
+            const bad = splitMismatches();
+
+            if (bad.length) {
+                html +=
+                    `<div class="split-warning">Split doesn't match dose:<br>${bad.join('<br>')}</div>`;
+            }
+
+            document.getElementById(
+                'splitInputs'
+            ).innerHTML = html;
+        }
+
+        // Returns a number, or null if the field is blank/disabled.
+        function readNum(id) {
+            const el = document.getElementById(id);
+
+            if (el.disabled || el.value === '') {
+                return null;
+            }
+
+            const val = parseFloat(el.value);
+
+            return isNaN(val) || val < 0 ? null : val;
+        }
+
+        // For each med: { delivery, dayNow, nightNow }.
+        // dayNow/nightNow are null when not counted.
+        // A box the med never goes in counts as 0.
+        function readSplitForm() {
+            const form = {};
+
+            for (let med in MEDS) {
+                const m = MEDS[med];
+
+                form[med] = {
+                    delivery: readNum(`${med}-delivery`) || 0,
+                    dayNow: m.split.day === 0
+                        ? 0
+                        : readNum(`${med}-dayNow`),
+                    nightNow: m.split.night === 0
+                        ? 0
+                        : readNum(`${med}-nightNow`)
+                };
+            }
+
+            return form;
+        }
+
+        function hasBoxCounts(m, f) {
+            const dayCounted =
+                m.split.day === 0 || f.dayNow !== null;
+            const nightCounted =
+                m.split.night === 0 || f.nightNow !== null;
+
+            // A med that only goes in one box needs that box counted.
+            const anyTyped =
+                (m.split.day > 0 && f.dayNow !== null) ||
+                (m.split.night > 0 && f.nightNow !== null);
+
+            return dayCounted && nightCounted && anyTyped;
+        }
+
+        // Plan how many pills go into each box.
+        // With box counts: fill so both boxes last equally long.
+        // Without: split the delivery by the usual ratio.
+        function planFill(m, f, stockNow) {
+            const qty = f.delivery;
+
+            if (!hasBoxCounts(m, f)) {
+                const add = splitCount(m, qty);
+                const after = splitCount(m, stockNow + qty);
+
+                return { add, after, counted: false };
+            }
+
+            const target = splitCount(
+                m,
+                f.dayNow + f.nightNow + qty
+            );
+
+            const addDay = Math.min(
+                qty,
+                Math.max(0, target.day - f.dayNow)
+            );
+
+            const add = {
+                day: addDay,
+                night: qty - addDay
+            };
+
+            const after = {
+                day: f.dayNow + add.day,
+                night: f.nightNow + add.night
+            };
+
+            return { add, after, counted: true };
+        }
+
+        // How long a box lasts, e.g. "30 days" or "4 wks".
+        function boxLasts(m, pills, perDose) {
+            if (perDose === 0) return '';
+
+            const n = Math.floor(pills / perDose);
+            const unit = m.weekly ? 'wks' : 'days';
+
+            return ` · ${n} ${unit}`;
+        }
+
+        function splitDelivery() {
+            const form = readSplitForm();
+            const stock = autoDeduct();
+
+            let dayLines = '';
+            let nightLines = '';
+            let notes = '';
+
+            for (let med in MEDS) {
+                const m = MEDS[med];
+                const f = form[med];
+
+                const partlyCounted =
+                    (m.split.day > 0 && f.dayNow !== null) !==
+                    (m.split.night > 0 && f.nightNow !== null) &&
+                    m.split.day > 0 && m.split.night > 0;
+
+                if (partlyCounted) {
+                    notes +=
+                        `${m.name}: count both boxes, or leave both blank\n`;
+                    continue;
+                }
+
+                if (!f.delivery) continue;
+
+                const plan = planFill(m, f, stock[med]);
+                const approx = plan.counted ? '' : '≈ ';
+                const when = m.weekly
+                    ? ` [${WEEKDAYS[m.weekly.day]}]`
+                    : '';
+
+                if (m.split.day > 0) {
+                    dayLines +=
+                        `${m.name}${when}: +${plan.add.day}  (box ${approx}${plan.after.day}${boxLasts(m, plan.after.day, m.split.day)})\n`;
+                }
+
+                if (m.split.night > 0) {
+                    nightLines +=
+                        `${m.name}${when}: +${plan.add.night}  (box ${approx}${plan.after.night}${boxLasts(m, plan.after.night, m.split.night)})\n`;
+                }
+
+                if (
+                    plan.counted &&
+                    m.split.day > 0 &&
+                    m.split.night > 0
+                ) {
+                    const dayRun = Math.floor(plan.after.day / m.split.day);
+                    const nightRun = Math.floor(plan.after.night / m.split.night);
+
+                    if (Math.abs(dayRun - nightRun) > 1) {
+                        notes +=
+                            `${m.name}: boxes still uneven. Move ${dayRun > nightRun ? 'day → night' : 'night → day'} to even out\n`;
+                    }
+                }
+            }
+
+            const list =
+                document.getElementById('splitList');
+
+            if (!dayLines && !nightLines) {
+                list.textContent =
+                    notes.trim() ||
+                    'enter how many pills arrived';
+                list.classList.add('show');
+                document.getElementById(
+                    'addDeliveryBtn'
+                ).style.display = 'none';
+                return;
+            }
+
+            if (notes) {
+                nightLines += `\n${notes}`;
+            }
+
+            list.textContent =
+                `DAY BOX\n${dayLines || '—\n'}\nNIGHT BOX\n${nightLines || '—\n'}`.trim();
+
+            list.classList.add('show');
+
+            document.getElementById(
+                'addDeliveryBtn'
+            ).style.display = 'block';
+        }
+
+        function addDeliveryToStock() {
+            const form = readSplitForm();
+
+            if (
+                !confirm(
+                    'Add these delivered pills to your stock?\n\nWhere you counted your boxes, stock is set to that count plus the delivery.'
+                )
+            ) {
+                return;
+            }
+
+            const stock = autoDeduct();
+
+            for (let med in MEDS) {
+                const m = MEDS[med];
+                const f = form[med];
+
+                if (hasBoxCounts(m, f)) {
+                    // A real count beats the estimate.
+                    stock[med] =
+                        f.dayNow + f.nightNow + f.delivery;
+                } else {
+                    stock[med] += f.delivery;
+                }
+
+                for (let field of ['delivery', 'dayNow', 'nightNow']) {
+                    document.getElementById(
+                        `${med}-${field}`
+                    ).value = '';
+                }
+            }
+
+            saveStock(stock);
+            updateDisplay();
+
+            const btn =
+                document.getElementById(
+                    'addDeliveryBtn'
+                );
+
+            btn.textContent = 'Added';
+            btn.classList.add('copied');
+
+            setTimeout(() => {
+                btn.textContent =
+                    'Add Delivery To Stock';
+                btn.classList.remove('copied');
+                btn.style.display = 'none';
+                document.getElementById(
+                    'splitList'
+                ).classList.remove('show');
+            }, 1500);
+        }
 
         function initStorage() {
             const stored = localStorage.getItem('medInventory');
@@ -542,6 +935,19 @@
         window.addEventListener(
             'load',
             () => {
+                if ('serviceWorker' in navigator) {
+                    navigator.serviceWorker
+                        .register('sw.js')
+                        .catch(() => {});
+                }
+
+                let tab = 'order';
+                try {
+                    tab = localStorage.getItem('medTab') || 'order';
+                } catch (e) {}
+                showTab(tab === 'split' ? 'split' : 'order');
+
+                renderSplitInputs();
                 updateDisplay();
                 updateLastUpdatedDisplay();
 

@@ -27,6 +27,9 @@ body {
     color: var(--text);
     font-family: 'Manrope', sans-serif;
     padding: 24px;
+    /* keep content clear of the notch / home bar when opened from the home screen */
+    padding-top: calc(24px + env(safe-area-inset-top));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
     -webkit-text-size-adjust: 100%;
@@ -212,6 +215,99 @@ h1 {
     background: var(--teal-soft);
 }
 
+.tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin: -24px 0 40px;
+    border-bottom: 1px solid var(--line);
+}
+
+.tab {
+    background: none;
+    border: none;
+    border-bottom: 1px solid transparent;
+    margin-bottom: -1px;
+    color: var(--text-3);
+    padding: 12px;
+    cursor: pointer;
+    font-family: 'Space Mono', monospace;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    transition: all 0.2s;
+}
+
+.tab:hover {
+    color: var(--text-2);
+}
+
+.tab.active {
+    color: var(--teal);
+    border-bottom-color: var(--teal);
+}
+
+.tab-panel[hidden] {
+    display: none;
+}
+
+/* First section in the Split tab doesn't need the divider */
+#tab-split > .calculate-section {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+}
+
+#splitInputs {
+    margin-bottom: 24px;
+}
+
+.split-hint {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    line-height: 1.6;
+    color: var(--text-3);
+    margin-bottom: 8px;
+}
+
+.split-row {
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.qty-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+}
+
+.qty-field {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.qty-input {
+    text-align: center;
+    font-size: 16px; /* 16px stops iOS zooming on focus */
+}
+
+.qty-input:disabled {
+    opacity: 0.35;
+}
+
+.split-warning {
+    margin-top: 16px;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    line-height: 1.6;
+    color: #e0806b;
+}
+
+#splitList,
 #orderList {
     margin-top: 24px;
     padding: 20px;
@@ -228,6 +324,7 @@ h1 {
     color: var(--text);
 }
 
+#splitList.show,
 #orderList.show {
     display: block;
 }
